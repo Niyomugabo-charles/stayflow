@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - StayFlow</title>
+    <script src="https://cdn.socket.io/4.6.1/socket.io.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #0f0c29, #1a1a2e, #16213e);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: linear-gradient(135deg, #ff6b6b, #feca57); border-radius: 10px; }
+
+        .dashboard { display: flex; min-height: 100vh; }
+
+        /* Sidebar */
+        .sidebar {
+            width: 260px;
+            background: rgba(0,0,0,0.4);
+            backdrop-filter: blur(20px);
+            border-right: 1px solid rgba(255,255,255,0.1);
+            padding: 30px 20px;
+            position: fixed;
+            height: 100vh;
+            overflow-y: auto;
+        }
+        .logo { display: flex; align-items: center; gap: 12px; margin-bottom: 40px; padding-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        .logo-icon { font-size: 32px; background: linear-gradient(135deg, #ff6b6b, #feca57); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .logo-text { font-size: 20px; font-weight: 700; background: linear-gradient(135deg, #ff6b6b, #feca57); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .nav-item {
+            display: flex; align-items: center; gap: 12px; padding: 14px 16px; margin: 6px 0;
+            border-radius: 16px; color: #8892b0; cursor: pointer; transition: all 0.3s; font-size: 14px;
+        }
+        .nav-item:hover, .nav-item.active {
+            background: linear-gradient(135deg, rgba(255,107,107,0.2), rgba(254,202,87,0.1));
+            color: white; transform: translateX(5px);
+        }
+        .nav-item i { width: 24px; font-size: 18px; }
+
+        /* Main Content */
+        .main-content { flex: 1; margin-left: 260px; padding: 30px; }
+
+        .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; flex-wrap: wrap; gap: 20px; }
+        .page-title h1 { color: white; font-size: 28px; font-weight: 700; }
+        .page-title p { color: #8892b0; font-size: 14px; margin-top: 5px; }
+        .header-actions { display: flex; gap: 15px; }
+        .header-btn {
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+            padding: 10px 20px; border-radius: 40px; color: white; cursor: pointer; transition: all 0.3s;
+            display: flex; align-items: center; gap: 8px; font-size: 13px;
+        }
+        .header-btn:hover { background: rgba(255,107,107,0.2); border-color: #ff6b6b; }
+
+        /* Stats Cards */
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .stat-card {
+            background: rgba(255,255,255,0.03); backdrop-filter: blur(10px); border-radius: 24px;
+            padding: 24px; border: 1px solid rgba(255,255,255,0.05); transition: all 0.3s; position: relative; overflow: hidden;
+        }
+        .stat-card::before { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 3px; background: linear-gradient(90deg, #ff6b6b, #feca57); }
+        .stat-card:hover { transform: translateY(-5px); background: rgba(255,255,255,0.05); }
+        .stat-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .stat-icon { width: 48px; height: 48px; background: rgba(255,107,107,0.1); border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 24px; color: #ff6b6b; }
+        .stat-value { font-size: 32px; font-weight: 800; color: white; margin-bottom: 4px; }
+        .stat-label { color: #8892b0; font-size: 13px; }
+
+        /* Charts */
+        .charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 25px; margin-bottom: 30px; }
+        .chart-card {
+            background: rgba(255,255,255,0.03); backdrop-filter: blur(10px); border-radius: 24px;
+            padding: 24px; border: 1px solid rgba(255,255,255,0.05);
+        }
+        .chart-title { color: white; font-size: 18px; font-weight: 600; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+        .chart-container { position: relative; height: 280px; }
+
+        /* Data Cards */
+        .data-card {
+            background: rgba(255,255,255,0.03); backdrop-filter: blur(10px); border-radius: 24px;
+            padding: 24px; border: 1px solid rgba(255,255,255,0.05); margin-bottom: 25px;
+        }
+        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 15px; }
+        .card-header h3 { color: white; font-size: 18px; font-weight: 600; }
+
+        /* Tables */
+        table { width: 100%; border-collapse: collapse; }
+        th { text-align: left; padding: 14px 15px; color: #8892b0; font-weight: 500; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        td { padding: 14px 15px; color: white; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 14px; }
+        tr:hover td { background: rgba(255,255,255,0.02); }
+        .status-badge { padding: 4px 12px; border-radius: 40px; font-size: 11px; font-weight: 600; display: inline-block; }
+        .status-paid, .status-active { background: rgba(0,255,136,0.2); color: #00ff88; }
+        .status-pending { background: rgba(255,159,67,0.2); color: #ff9f43; }
+        .status-cancelled, .status-suspended { background: rgba(255,107,107,0.2); color: #ff6b6b; }
+
+        /* Room Grid (matching reception.html style) */
+        .room-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .room-card {
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 15px 10px;
+            text-align: center;
+            transition: all 0.3s;
+            border: 2px solid rgba(255,255,255,0.1);
+            cursor: pointer;
+        }
+        .room-card:hover { transform: translateY(-3px); }
+        .room-number { font-size: 26px; font-weight: 800; color: white; }
+        .room-status-icon { font-size: 36px; margin: 8px 0; }
+        .room-status-text { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+        .room-available { border-color: #00ff88; box-shadow: 0 0 15px rgba(0,255,136,0.1); }
+        .room-occupied { border-color: #ff9f43; box-shadow: 0 0 15px rgba(255,159,67,0.1); }
+        .room-cleaning { border-color: #ff6b6b; animation: cleaningPulse 1s ease-in-out infinite; box-shadow: 0 0 15px rgba(255,107,107,0.1); }
+        .room-offline { border-color: #6c757d; opacity: 0.5; }
+        @keyframes cleaningPulse { 0%,100% { box-shadow: 0 0 10px rgba(255,107,107,0.3); } 50% { box-shadow: 0 0 30px rgba(255,107,107,0.6); } }
+        .room-price { font-size: 14px; font-weight: 600; color: #feca57; margin: 5px 0; }
+        .room-online-status { font-size: 11px; margin: 3px 0; }
+        .room-actions { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+        .room-btn {
+            border: none; padding: 4px 8px; border-radius: 8px; font-size: 10px; cursor: pointer;
+            font-weight: 600; transition: all 0.2s;
+        }
+        .room-btn:hover { transform: scale(1.05); }
+
+        /* Add Room Form */
+        .add-room-form {
+            display: flex; gap: 15px; flex-wrap: wrap; align-items: flex-end;
+        }
+        .form-group { display: flex; flex-direction: column; gap: 6px; }
+        .form-group label { color: #8892b0; font-size: 12px; font-weight: 500; }
+        .form-input {
+            background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1);
+            padding: 10px 16px; border-radius: 12px; color: white; outline: none; font-size: 14px;
+        }
+        .form-input::placeholder { color: #555; }
+        .form-input:focus { border-color: #ff6b6b; }
+        .form-select {
+            background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1);
+            padding: 10px 16px; border-radius: 12px; color: white; outline: none; font-size: 14px;
+        }
+        .btn-add {
+            background: linear-gradient(135deg, #00ff88, #00cc66); color: #0a0a0a;
+            border: none; padding: 10px 25px; border-radius: 40px; font-weight: 700;
+            cursor: pointer; transition: all 0.3s;
+        }
+        .btn-add:hover { transform: scale(1.05); box-shadow: 0 0 20px rgba(0,255,136,0.5); }
+
+        /* Activity Feed */
+        .activity-item { display: flex; align-items: center; gap: 15px; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        .activity-icon { width: 40px; height: 40px; background: rgba(255,107,107,0.1); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+        .activity-text { color: white; font-size: 14px; }
+        .activity-time { color: #8892b0; font-size: 11px; margin-top: 4px; }
+
+        /* Search */
+        .search-input {
+            background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1);
+            padding: 10px 16px; border-radius: 40px; color: white; outline: none; width: 250px;
+        }
+        .search-input::placeholder { color: #8892b0; }
+
+        /* Section visibility */
+        .section { display: none; }
+        .section.active { display: block; }
+
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .sidebar { width: 80px; padding: 20px 10px; }
+            .logo-text, .nav-item span { display: none; }
+            .main-content { margin-left: 80px; }
+            .charts-grid { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 768px) {
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+            .room-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard">
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="logo">
+                <div class="logo-icon"><i class="fas fa-hotel"></i></div>
+                <div class="logo-text">StayFlow</div>
+            </div>
+            <nav>
+                <div class="nav-item active" onclick="showSection('overview')">
+                    <i class="fas fa-chart-line"></i><span>Overview</span>
+                </div>
+                <div class="nav-item" onclick="showSection('rooms')">
+                    <i class="fas fa-door-open"></i><span>Rooms</span>
+                </div>
+                <div class="nav-item" onclick="showSection('bookings')">
+                    <i class="fas fa-calendar-check"></i><span>Bookings</span>
+                </div>
+                <div class="nav-item" onclick="showSection('guests')">
+                    <i class="fas fa-users"></i><span>Guests</span>
+                </div>
+                <div class="nav-item" onclick="showSection('transactions')">
+                    <i class="fas fa-receipt"></i><span>Transactions</span>
+                </div>
+                <div class="nav-item" onclick="showSection('users')">
+                    <i class="fas fa-user-cog"></i><span>Users</span>
+                </div>
+                <div class="nav-item" onclick="showSection('logs')">
+                    <i class="fas fa-history"></i><span>Audit Logs</span>
+                </div>
+                <div class="nav-item" onclick="showSection('settings')">
+                    <i class="fas fa-cog"></i><span>Settings</span>
+                </div>
+            </nav>
+            <div style="margin-top: auto; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.1);">
+                <a href="/reception" class="nav-item" style="text-decoration:none;">
+                    <i class="fas fa-desktop"></i><span>Reception</span>
+                </a>
+                <div class="nav-item" onclick="Auth.logout()">
+                    <i class="fas fa-sign-out-alt"></i><span>Logout</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <div class="top-bar">
+                <div class="page-title">
+                    <h1 id="sectionTitle">Dashboard Overview</h1>
+                    <p id="sectionSubtitle">Real-time hotel management & analytics</p>
+                </div>
+                <div class="header-actions">
+                    <button class="header-btn" onclick="refreshData()"><i class="fas fa-sync-alt"></i> Refresh</button>
+                    <button class="header-btn" onclick="window.location.href='/reception'"><i class="fas fa-desktop"></i> Reception</button>
+                </div>
+            </div>
+
+            <!-- ===== OVERVIEW SECTION ===== -->
+            <div id="overviewSection" class="section active">
+                <div class="stats-grid" id="overviewStats"></div>
+                <div class="charts-grid">
+                    <div class="chart-card">
+                        <div class="chart-title"><i class="fas fa-chart-line" style="color:#ff6b6b"></i> Revenue Trends</div>
+                        <div class="chart-container"><canvas id="revenueChart"></canvas></div>
+                    </div>
+                    <div class="chart-card">
+                        <div class="chart-title"><i class="fas fa-chart-pie" style="color:#feca57"></i> Room Status</div>
+                        <div class="chart-container"><canvas id="roomStatusChart"></canvas></div>
+                    </div>
+                </div>
+                <div class="data-card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-bell"></i> Recent Activity</h3>
+                        <span style="color: #00ff88; font-size: 12px;"><i class="fas fa-circle" style="font-size: 8px;"></i> LIVE</span>
+                    </div>
+                    <div id="activityFeed"></div>
+                </div>
+            </div>
+
+            <!-- ===== ROOMS SECTION (Reception-style grid) ===== -->
+            <div id="roomsSection" class="section">
+                <div class="data-card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-plus-circle"></i> Add New Room</h3>
+                    </div>
+                    <div class="add-room-form">
+                        <div class="form-group">
+                            <label>Room Number</label>
+                            <input type="number" id="newRoomNumber" placeholder="e.g. 101" class="form-input" style="width:120px">
+                        </div>
+                        <div class="form-group">
+                            <label>Price ($)</label>
+                            <input type="number" id="newRoomPrice" placeholder="e.g. 50" class="form-input" style="width:120px">
+                        </div>
+                        <div class="form-group">
+                            <label>Type</label>
+                            <select id="newRoomType" class="form-select">
+                                <option value="standard">Standard</option>
+                                <option value="deluxe">Deluxe</option>
+                                <option value="suite">Suite</option>
+                                <option value="presidential">Presidential</option>
+                                <option value="family">Family</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Capacity</label>
+                            <input type="number" id="newRoomCapacity" placeholder="2" class="form-input" style="width:80px" value="2">
+                        </div>
+                        <button class="btn-add" onclick="addRoom()"><i class="fas fa-plus"></i> Add Room</button>
+                    </div>
+                </div>
+                <div class="data-card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-door-open"></i> Room Status Overview</h3>
+                        <div style="display:flex;gap:15px;align-items:center;">
+                            <span style="color:#00ff88;font-size:12px"><i class="fas fa-circle"></i> Available: <strong id="roomAvailCount">0</strong></span>
+                            <span style="color:#ff9f43;font-size:12px"><i class="fas fa-circle"></i> Occupied: <strong id="roomOccCount">0</strong></span>
+                            <span style="color:#ff6b6b;font-size:12px"><i class="fas fa-circle"></i> Cleaning: <strong id="roomCleanCount">0</strong></span>
+                        </div>
+                    </div>
+                    <div class="room-grid" id="adminRoomGrid"></div>
+                </div>
+            </div>
+
+            <!-- ===== BOOKINGS SECTION ===== -->
+            <div id="bookingsSection" class="section">
+                <div class="data-card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-calendar-check"></i> All Bookings</h3>
+                        <input type="text" class="search-input" id="bookingSearch" placeholder="Search bookings..." oninput="loadBookings()">
+                    </div>
+                    <div style="overflow-x:auto">
+                        <table>
+                            <thead><tr><th>Booking #</th><th>Guest</th><th>Room</th><th>Check-in</th><th>Check-out</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead>
+                            <tbody id="bookingsTableBody"><tr><td colspan="8" style="text-align:center;color:#8892b0">Loading bookings...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== GUESTS SECTION ===== -->
+            <div id="guestsSection" class="section">
+                <div class="data-card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-users"></i> Guest Management</h3>
+                        <input type="text" class="search-input" id="guestSearch" placeholder="Search guests..." oninput="loadGuests()">
+                    </div>
+                    <div style="overflow-x:auto">
+                        <table>
+                            <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Nationality</th><th>Total Stays</th><th>Total Spent</th><th>VIP</th></tr></thead>
+                            <tbody id="guestsTableBody"><tr><td colspan="7" style="text-align:center;color:#8892b0">Loading guests...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== TRANSACTIONS SECTION ===== -->
+            <div id="transactionsSection" class="section">
+                <div class="data-card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-receipt"></i> All Transactions</h3>
+                    </div>
+                    <div style="overflow-x:auto">
+                        <table>
+                            <thead><tr><th>#</th><th>Time</th><th>Room</th><th>Amount</th><th>Type</th><th>Status</th><th>Method</th></tr></thead>
+                            <tbody id="transactionsTableBody"><tr><td colspan="7" style="text-align:center;color:#8892b0">Loading transactions...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== USERS SECTION ===== -->
+            <div id="usersSection" class="section">
+                <div class="data-card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-user-cog"></i> User Management</h3>
+                        <input type="text" class="search-input" id="userSearch" placeholder="Search users..." oninput="loadUsers()">
+                    </div>
+                    <div style="overflow-x:auto">
+                        <table>
+                            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last Login</th><th>Actions</th></tr></thead>
+                            <tbody id="usersTableBody"><tr><td colspan="6" style="text-align:center;color:#8892b0">Loading users...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== AUDIT LOGS SECTION ===== -->
+            <div id="logsSection" class="section">
+                <div class="data-card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-database"></i> System Audit Log</h3>
+                    </div>
+                    <div style="overflow-x:auto">
+                        <table>
+                            <thead><tr><th>Timestamp</th><th>Action</th><th>Description</th><th>User</th></tr></thead>
+                            <tbody id="logsTableBody"><tr><td colspan="4" style="text-align:center;color:#8892b0">Loading logs...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== SETTINGS SECTION ===== -->
+            <div id="settingsSection" class="section">
+                <div class="data-card">
+                    <div class="card-header"><h3><i class="fas fa-sliders-h"></i> System Settings</h3></div>
+                    <div style="display:flex; flex-direction:column; gap:20px; max-width:500px;">
+                        <label style="color:white;display:flex;align-items:center;gap:10px;">
+                            <input type="checkbox" id="autoCleanToggle" checked> Auto-cleaning after checkout (15 min)
+                        </label>
+                        <label style="color:white;display:flex;align-items:center;gap:10px;">
+                            <input type="checkbox" id="notificationsToggle" checked> Enable real-time notifications
+                        </label>
+                        <div class="form-group">
+                            <label>Default Room Rate ($)</label>
+                            <input type="number" class="form-input" id="defaultRate" value="50" style="width:150px">
+                        </div>
+                        <div class="form-group">
+                            <label>Cleaning Duration (minutes)</label>
+                            <input type="number" class="form-input" id="cleaningDuration" value="15" style="width:150px">
+                        </div>
+                        <button class="btn-add" onclick="saveSettings()" style="width:fit-content">Save Settings</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/utils.js"></script>
+    <script>
+        const socket = io(window.location.origin);
+        let rooms = [];
+        let charts = {};
+
+        // Section Navigation
+        function showSection(section) {
+            document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+            const sectionEl = document.getElementById(section + 'Section');
+            if (sectionEl) sectionEl.classList.add('active');
+
+            document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
+            const activeItem = document.querySelector(`.nav-item[onclick*="showSection('${section}')"]`);
+            if (activeItem) activeItem.classList.add('active');
+
+            const titles = {
+                overview: ['Dashboard Overview', 'Real-time hotel management & analytics'],
+                rooms: ['Room Management', 'Add, edit and manage all rooms'],
+                bookings: ['Booking Management', 'View and manage all reservations'],
+                guests: ['Guest Management', 'View and manage guest records'],
+                transactions: ['Transactions', 'Financial records and payments'],
+                users: ['User Management', 'Manage system users and roles'],
+                logs: ['Audit Logs', 'System activity and event history'],
+                settings: ['Settings', 'System configuration']
+            };
+            if (titles[section]) {
+                document.getElementById('sectionTitle').textContent = titles[section][0];
+                document.getElementById('sectionSubtitle').textContent = titles[section][1];
+            }
+
+            if (section === 'rooms') loadRoomGrid();
+            if (section === 'bookings') loadBookings();
+            if (section === 'guests') loadGuests();
+            if (section === 'transactions') loadTransactions();
+            if (section === 'users') loadUsers();
+            if (section === 'logs') loadLogs();
+        }
+
+        // ===== OVERVIEW =====
+        async function loadOverview() {
+            try {
+                const stats = await api.getDashboardStats();
+                document.getElementById('overviewStats').innerHTML = `
+                    <div class="stat-card" onclick="showSection('rooms')" style="cursor:pointer">
+                        <div class="stat-header"><div class="stat-icon"><i class="fas fa-door-open"></i></div></div>
+                        <div class="stat-value">${stats.total_rooms || 0}</div>
+                        <div class="stat-label">Total Rooms (${stats.occupancy_rate || 0}% occupied)</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-header"><div class="stat-icon"><i class="fas fa-dollar-sign"></i></div></div>
+                        <div class="stat-value">$${(stats.today_revenue || 0).toLocaleString()}</div>
+                        <div class="stat-label">Today's Revenue</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-header"><div class="stat-icon"><i class="fas fa-calendar-week"></i></div></div>
+                        <div class="stat-value">$${(stats.weekly_revenue || 0).toLocaleString()}</div>
+                        <div class="stat-label">Weekly Revenue</div>
+                    </div>
+                    <div class="stat-card" onclick="showSection('bookings')" style="cursor:pointer">
+                        <div class="stat-header"><div class="stat-icon"><i class="fas fa-calendar-check"></i></div></div>
+                        <div class="stat-value">${stats.active_bookings || 0}</div>
+                        <div class="stat-label">Active Bookings</div>
+                    </div>
+                    <div class="stat-card" onclick="showSection('guests')" style="cursor:pointer">
+                        <div class="stat-header"><div class="stat-icon"><i class="fas fa-users"></i></div></div>
+                        <div class="stat-value">${stats.total_guests || 0}</div>
+                        <div class="stat-label">Total Guests</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-header"><div class="stat-icon"><i class="fas fa-concierge-bell"></i></div></div>
+                        <div class="stat-value">${stats.pending_orders || 0}</div>
+                        <div class="stat-label">Pending Orders</div>
+                    </div>
+                `;
+
+                initCharts(stats);
+                loadActivityFeed();
+            } catch (error) {
+                console.error('Error loading overview:', error);
+            }
+        }
+
+        function initCharts(stats) {
+            // Revenue Chart
+            const revCtx = document.getElementById('revenueChart')?.getContext('2d');
+            if (revCtx) {
+                if (charts.revenue) charts.revenue.destroy();
+                const monthlyData = stats.monthly_revenue || [];
+                charts.revenue = new Chart(revCtx, {
+                    type: 'line',
+                    data: {
+                        labels: monthlyData.length ? monthlyData.map(m => m.month) : ['No data'],
+                        datasets: [{
+                            label: 'Revenue ($)',
+                            data: monthlyData.length ? monthlyData.map(m => m.revenue) : [0],
+                            borderColor: '#ff6b6b',
+                            backgroundColor: 'rgba(255,107,107,0.1)',
+                            tension: 0.4, fill: true, borderWidth: 2
+                        }]
+                    },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#8892b0' } } }, scales: { x: { ticks: { color: '#8892b0' } }, y: { ticks: { color: '#8892b0' } } } }
+                });
+            }
+
+            // Room Status Chart
+            const roomCtx = document.getElementById('roomStatusChart')?.getContext('2d');
+            if (roomCtx) {
+                if (charts.roomStatus) charts.roomStatus.destroy();
+                charts.roomStatus = new Chart(roomCtx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Available', 'Occupied', 'Cleaning', 'Offline'],
+                        datasets: [{
+                            data: [stats.available_rooms || 0, stats.occupied_rooms || 0, stats.cleaning_rooms || 0, 0],
+                            backgroundColor: ['#00ff88', '#ff9f43', '#ff6b6b', '#6c757d']
+                        }]
+                    },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#8892b0' } } } }
+                });
+            }
+        }
+
+        async function loadActivityFeed() {
+            try {
+                const activities = await api.getRecentActivities();
+                const feed = document.getElementById('activityFeed');
+                if (!activities.length) {
+                    feed.innerHTML = '<div style="color:#8892b0;text-align:center;padding:20px">No recent activity</div>';
+                    return;
+                }
+                feed.innerHTML = activities.slice(0, 10).map(a => `
+                    <div class="activity-item">
+                        <div class="activity-icon">${getActivityIcon(a.type)}</div>
+                        <div>
+                            <div class="activity-text"><strong>${a.user || 'System'}</strong> ${a.action}</div>
+                            <div class="activity-time">${Utils.formatDateTime(a.created_at)}</div>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (e) { console.error('Activity feed error:', e); }
+        }
+
+        function getActivityIcon(type) {
+            const icons = { room: '<i class="fas fa-door-open" style="color:#feca57"></i>', booking: '<i class="fas fa-calendar" style="color:#3b82f6"></i>', guest: '<i class="fas fa-user" style="color:#00ff88"></i>', order: '<i class="fas fa-box" style="color:#ff9f43"></i>', user: '<i class="fas fa-user-shield" style="color:#ff6b6b"></i>' };
+            return icons[type] || '<i class="fas fa-bell" style="color:#8892b0"></i>';
+        }
+
+        // ===== ROOMS (Reception-style grid) =====
+        async function loadRoomGrid() {
+            try {
+                const res = await fetch(`${window.location.origin}/api/rooms`);
+                rooms = await res.json();
+                renderAdminRoomGrid();
+            } catch (e) { console.error('Error loading rooms:', e); }
+        }
+
+        function renderAdminRoomGrid() {
+            const grid = document.getElementById('adminRoomGrid');
+            if (!grid) return;
+
+            const available = rooms.filter(r => r.status === 1).length;
+            const occupied = rooms.filter(r => r.status === 2).length;
+            const cleaning = rooms.filter(r => r.status === 3).length;
+
+            document.getElementById('roomAvailCount').textContent = available;
+            document.getElementById('roomOccCount').textContent = occupied;
+            document.getElementById('roomCleanCount').textContent = cleaning;
+
+            grid.innerHTML = rooms.map(r => {
+                const id = r._id || r.id;
+                let statusClass = '', statusIcon = '', statusText = '', statusColor = '';
+
+                switch(r.status) {
+                    case 1: statusClass = 'room-available'; statusIcon = '<i class="fas fa-door-open" style="color:#00ff88;font-size:36px"></i>'; statusText = 'AVAILABLE'; statusColor = '#00ff88'; break;
+                    case 2: statusClass = 'room-occupied'; statusIcon = '<i class="fas fa-user" style="color:#ff9f43;font-size:36px"></i>'; statusText = 'OCCUPIED'; statusColor = '#ff9f43'; break;
+                    case 3: statusClass = 'room-cleaning'; statusIcon = '<i class="fas fa-broom" style="color:#ff6b6b;font-size:36px"></i>'; statusText = 'CLEANING'; statusColor = '#ff6b6b'; break;
+                    case 0: statusClass = 'room-offline'; statusIcon = '<i class="fas fa-power-off" style="color:#6c757d;font-size:36px"></i>'; statusText = 'OFFLINE'; statusColor = '#6c757d'; break;
+                }
+
+                const isOnline = r.isOnline !== false && r.is_online !== 0;
+
+                return `<div class="room-card ${statusClass}">
+                    <div class="room-number">${r.roomNumber || r.room_number}</div>
+                    <div class="room-status-icon">${statusIcon}</div>
+                    <div class="room-status-text" style="color:${statusColor}">${statusText}</div>
+                    <div class="room-online-status" style="color:${isOnline ? '#00ff88' : '#ff6b6b'}">${isOnline ? 'ONLINE' : 'OFFLINE'}</div>
+                    <div class="room-price">$${r.price}</div>
+                    <div class="room-actions">
+                        <button class="room-btn" style="background:${isOnline ? '#00ff88' : '#666'};color:black" onclick="toggleOnline('${id}')">ON/OFF</button>
+                        <button class="room-btn" style="background:#00ff88;color:black" onclick="setStatus('${id}',1)">Avail</button>
+                        <button class="room-btn" style="background:#ff9f43;color:black" onclick="setStatus('${id}',2)">Occ</button>
+                        <button class="room-btn" style="background:#ff6b6b;color:black" onclick="setStatus('${id}',3)">Clean</button>
+                        <button class="room-btn" style="background:#3b82f6;color:white" onclick="editRoom('${id}')"><i class="fas fa-edit"></i></button>
+                        <button class="room-btn" style="background:#dc2626;color:white" onclick="deleteRoom('${id}')"><i class="fas fa-trash"></i></button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        async function addRoom() {
+            const num = document.getElementById('newRoomNumber').value;
+            const price = document.getElementById('newRoomPrice').value;
+            const type = document.getElementById('newRoomType').value;
+            const capacity = document.getElementById('newRoomCapacity').value;
+
+            if (!num || !price) { Utils.showToast('Fill in room number and price', 'error'); return; }
+
+            try {
+                await api.addRoom({ roomNumber: parseInt(num), price: parseInt(price), type, capacity: parseInt(capacity) || 2 });
+                Utils.showToast(`Room ${num} added successfully!`, 'success');
+                document.getElementById('newRoomNumber').value = '';
+                document.getElementById('newRoomPrice').value = '';
+                setTimeout(loadRoomGrid, 300);
+            } catch (e) { Utils.showToast('Error: ' + e.message, 'error'); }
+        }
+
+        async function deleteRoom(id) {
+            if (!confirm('Delete this room permanently?')) return;
+            try {
+                await api.adminDeleteRoom(id);
+                Utils.showToast('Room deleted', 'success');
+                setTimeout(loadRoomGrid, 300);
+            } catch (e) { Utils.showToast('Error: ' + e.message, 'error'); }
+        }
+
+        async function setStatus(id, status) {
+            try {
+                await api.toggleRoomStatus(id, status);
+                setTimeout(loadRoomGrid, 300);
+            } catch (e) { Utils.showToast('Error: ' + e.message, 'error'); }
+        }
+
+        async function toggleOnline(id) {
+            const room = rooms.find(r => (r._id || r.id) === id);
+            if (!room) return;
+            const newStatus = (room.isOnline || room.is_online) ? 0 : 1;
+            try {
+                await api.toggleRoomOnline(id, newStatus);
+                setTimeout(loadRoomGrid, 300);
+            } catch (e) { Utils.showToast('Error: ' + e.message, 'error'); }
+        }
+
+        async function editRoom(id) {
+            const room = rooms.find(r => (r._id || r.id) === id);
+            if (!room) return;
+            const newNumber = prompt('Enter new room number:', room.roomNumber || room.room_number);
+            const newPrice = prompt('Enter new price:', room.price);
+            if (newNumber === null && newPrice === null) return;
+            try {
+                await api.adminUpdateRoom({
+                    room_id: id,
+                    room_number: newNumber ? parseInt(newNumber) : null,
+                    price: newPrice ? parseInt(newPrice) : null
+                });
+                Utils.showToast('Room updated', 'success');
+                setTimeout(loadRoomGrid, 300);
+            } catch (e) { Utils.showToast('Error: ' + e.message, 'error'); }
+        }
+
+        // ===== BOOKINGS =====
+        async function loadBookings() {
+            try {
+                const data = await api.getBookings();
+                const tbody = document.getElementById('bookingsTableBody');
+                const bookings = data.bookings || [];
+                if (!bookings.length) {
+                    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#8892b0">No bookings found</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = bookings.map(b => `
+                    <tr>
+                        <td>${b.bookingNumber}</td>
+                        <td>${b.guest ? b.guest.firstName + ' ' + b.guest.lastName : '-'}</td>
+                        <td>${b.room ? b.room.roomNumber : '-'}</td>
+                        <td>${Utils.formatDate(b.checkIn)}</td>
+                        <td>${Utils.formatDate(b.checkOut)}</td>
+                        <td>$${(b.totalAmount || 0).toFixed(2)}</td>
+                        <td><span class="status-badge status-${b.status === 'checked_in' ? 'active' : b.status}">${b.status}</span></td>
+                        <td>
+                            ${b.status === 'confirmed' ? `<button class="room-btn" style="background:#00ff88;color:black" onclick="doCheckIn('${b._id}')">Check In</button>` : ''}
+                            ${['confirmed','checked_in'].includes(b.status) ? `<button class="room-btn" style="background:#3b82f6;color:white" onclick="doCheckOut('${b._id}')">Check Out</button>` : ''}
+                            ${!['checked_out','cancelled'].includes(b.status) ? `<button class="room-btn" style="background:#ff6b6b;color:white" onclick="doCancel('${b._id}')">Cancel</button>` : ''}
+                        </td>
+                    </tr>
+                `).join('');
+            } catch (e) { console.error('Error loading bookings:', e); }
+        }
+
+        async function doCheckIn(id) { try { await api.checkIn(id); Utils.showToast('Checked in', 'success'); loadBookings(); } catch(e) { Utils.showToast(e.message, 'error'); } }
+        async function doCheckOut(id) { try { await api.checkOut(id); Utils.showToast('Checked out', 'success'); loadBookings(); } catch(e) { Utils.showToast(e.message, 'error'); } }
+        async function doCancel(id) { if (!confirm('Cancel this booking?')) return; try { await api.cancelBooking(id, 'Admin cancelled'); Utils.showToast('Booking cancelled', 'success'); loadBookings(); } catch(e) { Utils.showToast(e.message, 'error'); } }
+
+        // ===== GUESTS =====
+        async function loadGuests() {
+            try {
+                const search = document.getElementById('guestSearch')?.value || '';
+                const data = await api.getGuests({ search });
+                const tbody = document.getElementById('guestsTableBody');
+                const guests = data.guests || [];
+                if (!guests.length) { tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#8892b0">No guests found</td></tr>'; return; }
+                tbody.innerHTML = guests.map(g => `
+                    <tr>
+                        <td>${g.firstName} ${g.lastName}</td>
+                        <td>${g.email || '-'}</td>
+                        <td>${g.phone}</td>
+                        <td>${g.nationality || '-'}</td>
+                        <td>${g.totalStays || 0}</td>
+                        <td>$${(g.totalSpent || 0).toFixed(2)}</td>
+                        <td>${g.vipStatus ? '<span style="color:#feca57"><i class="fas fa-star"></i> VIP</span>' : '-'}</td>
+                    </tr>
+                `).join('');
+            } catch (e) { console.error('Error loading guests:', e); }
+        }
+
+        // ===== TRANSACTIONS =====
+        async function loadTransactions() {
+            try {
+                const res = await fetch(`${window.location.origin}/api/transactions`);
+                const transactions = await res.json();
+                const tbody = document.getElementById('transactionsTableBody');
+                if (!transactions.length) { tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#8892b0">No transactions</td></tr>'; return; }
+                tbody.innerHTML = transactions.map(t => `
+                    <tr>
+                        <td>#${t.id}</td>
+                        <td>${new Date(t.time).toLocaleString()}</td>
+                        <td>Room ${t.room_number}</td>
+                        <td>$${t.amount}</td>
+                        <td>${t.type}</td>
+                        <td><span class="status-badge status-${t.status}">${(t.status || '').toUpperCase()}</span></td>
+                        <td>${t.method || '-'}</td>
+                    </tr>
+                `).join('');
+            } catch (e) { console.error('Error loading transactions:', e); }
+        }
+
+        // ===== USERS =====
+        async function loadUsers() {
+            try {
+                const search = document.getElementById('userSearch')?.value || '';
+                const data = await api.getUsers({ search });
+                const tbody = document.getElementById('usersTableBody');
+                const users = data.users || [];
+                if (!users.length) { tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#8892b0">No users found</td></tr>'; return; }
+                const roleColors = { admin: '#ff6b6b', manager: '#feca57', receptionist: '#3b82f6', guest: '#00ff88' };
+                tbody.innerHTML = users.map(u => `
+                    <tr>
+                        <td>${u.firstName} ${u.lastName}</td>
+                        <td>${u.email}</td>
+                        <td><span class="status-badge" style="background:${roleColors[u.role] || '#666'}20;color:${roleColors[u.role] || '#666'}">${u.role}</span></td>
+                        <td><span class="status-badge status-${u.isSuspended ? 'suspended' : 'active'}">${u.isSuspended ? 'Suspended' : 'Active'}</span></td>
+                        <td>${Utils.formatDateTime(u.lastLogin)}</td>
+                        <td>
+                            <button class="room-btn" style="background:${u.isSuspended ? '#00ff88' : '#ff6b6b'};color:${u.isSuspended ? 'black' : 'white'}" onclick="${u.isSuspended ? 'unsuspendUser' : 'suspendUser'}('${u._id}')">${u.isSuspended ? 'Activate' : 'Suspend'}</button>
+                        </td>
+                    </tr>
+                `).join('');
+            } catch (e) { console.error('Error loading users:', e); }
+        }
+
+        async function suspendUser(id) { try { await api.suspendUser(id); loadUsers(); } catch(e) { Utils.showToast(e.message, 'error'); } }
+        async function unsuspendUser(id) { try { await api.unsuspendUser(id); loadUsers(); } catch(e) { Utils.showToast(e.message, 'error'); } }
+
+        // ===== LOGS =====
+        async function loadLogs() {
+            try {
+                const logs = await api.getLogs();
+                const tbody = document.getElementById('logsTableBody');
+                if (!logs.length) { tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#8892b0">No logs</td></tr>'; return; }
+                tbody.innerHTML = logs.slice(0, 50).map(l => `
+                    <tr>
+                        <td>${new Date(l.createdAt || l.timestamp).toLocaleString()}</td>
+                        <td><span class="status-badge" style="background:rgba(59,130,246,0.2);color:#3b82f6">${(l.actionType || l.action_type || '').toUpperCase()}</span></td>
+                        <td>${l.description}</td>
+                        <td>${l.user ? (l.user.firstName + ' ' + l.user.lastName) : 'System'}</td>
+                    </tr>
+                `).join('');
+            } catch (e) { console.error('Error loading logs:', e); }
+        }
+
+        function saveSettings() { Utils.showToast('Settings saved', 'success'); }
+
+        function refreshData() {
+            loadOverview();
+            if (document.getElementById('roomsSection').classList.contains('active')) loadRoomGrid();
+        }
+
+        // Socket.IO
+        socket.on('room-update', () => { loadRoomGrid(); });
+        socket.on('room-added', () => { loadRoomGrid(); });
+        socket.on('room-deleted', () => { loadRoomGrid(); });
+        socket.on('transaction-event', () => { loadOverview(); });
+        socket.on('emergency-alert', (data) => {
+            Utils.showToast(`EMERGENCY: Room ${data.room_number}`, 'error');
+        });
+
+        // Initialize
+        window.onload = () => { loadOverview(); };
+        setInterval(refreshData, 60000);
+    </script>
+</body>
+</html>
