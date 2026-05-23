@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StayFlow - Reception Dashboard</title>
+    <script src="https://cdn.socket.io/4.6.1/socket.io.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #0f0c29, #1a1a2e, #16213e);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .dashboard { max-width: 1400px; margin: 0 auto; }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+            gap: 20px;
+            background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(10px);
+            padding: 20px 30px;
+            border-radius: 30px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .title h1 {
+            font-size: 28px;
+            background: linear-gradient(135deg, #ff6b6b, #feca57);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .title p { color: #8892b0; font-size: 14px; margin-top: 5px; }
+        .stats-grid { display: flex; gap: 20px; }
+        .stat-card {
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(10px);
+            padding: 15px 25px;
+            border-radius: 20px;
+            text-align: center;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .stat-number { font-size: 32px; font-weight: 800; color: white; }
+        .stat-label { font-size: 12px; color: #8892b0; margin-top: 5px; }
+        .room-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+        .room-card {
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 15px 10px;
+            text-align: center;
+            transition: all 0.3s;
+            border: 2px solid rgba(255,255,255,0.1);
+            cursor: pointer;
+        }
+        .room-card:hover { transform: translateY(-3px); }
+        .room-number { font-size: 28px; font-weight: 800; color: white; }
+        .room-status-icon { font-size: 48px; margin: 12px 0; }
+        .room-status-text { font-size: 12px; font-weight: 600; text-transform: uppercase; }
+        .room-available { border-color: #00ff88; box-shadow: 0 0 15px rgba(0, 255, 136, 0.1); }
+        .room-occupied { border-color: #ff9f43; box-shadow: 0 0 15px rgba(255, 159, 67, 0.1); }
+        .room-cleaning { border-color: #ff6b6b; animation: cleaningPulse 1s ease-in-out infinite; box-shadow: 0 0 15px rgba(255, 107, 107, 0.1); }
+        .room-offline { border-color: #6c757d; opacity: 0.5; }
+        .room-flashing { animation: orderFlash 0.5s ease-in-out infinite; border-width: 3px; }
+        @keyframes cleaningPulse {
+            0%,100% { box-shadow: 0 0 10px rgba(255,107,107,0.3); }
+            50% { box-shadow: 0 0 30px rgba(255,107,107,0.6); }
+        }
+        @keyframes orderFlash {
+            0% { border-color: #3b82f6; box-shadow: 0 0 0 0 #3b82f6; }
+            50% { border-color: #06b6d4; box-shadow: 0 0 30px 10px #06b6d4; }
+            100% { border-color: #3b82f6; box-shadow: 0 0 0 0 #3b82f6; }
+        }
+        .cleaning-timer { font-size: 11px; color: #ff9f43; margin-top: 8px; font-family: monospace; }
+        .orders-panel {
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(10px);
+            border-radius: 30px;
+            padding: 25px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .orders-header { font-size: 20px; font-weight: 700; color: white; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+        .order-badge { background: #3b82f6; border-radius: 30px; padding: 4px 12px; font-size: 14px; color: white; animation: badgeFlash 1s infinite; }
+        @keyframes badgeFlash { 0%,100% { background: #3b82f6; } 50% { background: #06b6d4; box-shadow: 0 0 10px #06b6d4; } }
+        .order-item {
+            background: rgba(255,255,255,0.05);
+            border-radius: 20px;
+            padding: 20px;
+            margin-bottom: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            border-left: 4px solid #3b82f6;
+            animation: orderItemPulse 0.8s ease-in-out;
+        }
+        @keyframes orderItemPulse { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+        .order-image { width: 60px; height: 60px; border-radius: 15px; object-fit: cover; }
+        .order-details { flex: 1; }
+        .order-room { font-size: 20px; font-weight: 700; color: #3b82f6; }
+        .order-item-name { font-size: 16px; color: #06b6d4; font-weight: 600; margin: 4px 0; }
+        .btn-delivered {
+            background: linear-gradient(135deg, #00ff88, #00cc66);
+            color: #0a0a0a;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 40px;
+            cursor: pointer;
+            font-weight: 700;
+            transition: all 0.3s;
+        }
+        .btn-delivered:hover { transform: scale(1.05); box-shadow: 0 0 20px rgba(0,255,136,0.5); }
+        .live-indicator { display: flex; align-items: center; gap: 8px; background: rgba(0,0,0,0.5); padding: 8px 16px; border-radius: 40px; }
+        .live-dot { width: 10px; height: 10px; background: #ff6b6b; border-radius: 50%; animation: livePulse 1s infinite; }
+        @keyframes livePulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+        .emergency-bell {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: #ff0000;
+            color: white;
+            padding: 30px 50px;
+            border-radius: 20px;
+            font-size: 24px;
+            font-weight: bold;
+            display: none;
+            z-index: 10000;
+            box-shadow: 0 0 50px rgba(255,0,0,0.8);
+            animation: bellShake 0.5s infinite;
+        }
+        @keyframes bellShake {
+            0%, 100% { transform: translate(-50%, -50%) rotate(0deg); }
+            25% { transform: translate(-50%, -50%) rotate(-5deg); }
+            75% { transform: translate(-50%, -50%) rotate(5deg); }
+        }
+        .nav-links {
+            display: flex;
+            gap: 10px;
+        }
+        .nav-link-btn {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            padding: 8px 16px;
+            border-radius: 40px;
+            color: white;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-decoration: none;
+            font-size: 13px;
+        }
+        .nav-link-btn:hover {
+            background: rgba(255, 107, 107, 0.2);
+            border-color: #ff6b6b;
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard">
+        <div class="header">
+            <div class="title">
+                <h1><i class="fas fa-hotel"></i> StayFlow | Reception Command Center</h1>
+                <p>Real-time Hotel Management</p>
+            </div>
+            <div class="stats-grid">
+                <div class="stat-card"><div class="stat-number" id="availableCount">0</div><div class="stat-label"><i class="fas fa-circle" style="color:#00ff88"></i> Available</div></div>
+                <div class="stat-card"><div class="stat-number" id="occupiedCount">0</div><div class="stat-label"><i class="fas fa-circle" style="color:#ff9f43"></i> Occupied</div></div>
+                <div class="stat-card"><div class="stat-number" id="cleaningCount">0</div><div class="stat-label"><i class="fas fa-circle" style="color:#ff6b6b"></i> Cleaning</div></div>
+                <div class="stat-card"><div class="stat-number" id="ordersCount">0</div><div class="stat-label"><i class="fas fa-circle" style="color:#3b82f6"></i> Orders</div></div>
+                <div class="live-indicator"><div class="live-dot"></div><span style="color:white;">LIVE</span></div>
+            </div>
+            <div class="nav-links">
+                <a href="/admin-dashboard" class="nav-link-btn"><i class="fas fa-tachometer-alt"></i> Admin</a>
+                <a href="/login" class="nav-link-btn"><i class="fas fa-sign-out-alt"></i> Logout</a>
+            </div>
+        </div>
+        <div class="room-grid" id="roomGrid"></div>
+        <div class="orders-panel">
+            <div class="orders-header"><i class="fas fa-concierge-bell"></i> LIVE SERVICE REQUESTS <div class="order-badge" id="orderBadge">0</div></div>
+            <div id="ordersList">No active orders</div>
+        </div>
+    </div>
+    <div id="emergencyBell" class="emergency-bell"><i class="fas fa-bell"></i> EMERGENCY ALERT</div>
+
+    <script>
+        const API_BASE = window.location.origin;
+        const socket = io(API_BASE);
+        let rooms = [];
+        let activeOrders = [];
+
+        async function fetchRooms() {
+            try {
+                const res = await fetch(`${API_BASE}/api/rooms`);
+                rooms = await res.json();
+                renderRoomGrid();
+                updateStats();
+            } catch (e) {
+                console.error('Error fetching rooms:', e);
+            }
+        }
+
+        async function fetchOrders() {
+            try {
+                const res = await fetch(`${API_BASE}/api/orders/active`);
+                activeOrders = await res.json();
+                renderOrders();
+                updateStats();
+            } catch (e) {
+                console.error('Error fetching orders:', e);
+            }
+        }
+
+        function renderRoomGrid() {
+            const grid = document.getElementById('roomGrid');
+            grid.innerHTML = rooms.map(room => {
+                const roomId = room._id || room.id;
+                const hasOrder = activeOrders.some(o => (o.room_id || o.room) === roomId);
+                let statusClass = '', statusIcon = '', statusText = '', timerHtml = '';
+
+                if (hasOrder) statusClass = 'room-flashing';
+                switch(room.status) {
+                    case 1: statusClass += ' room-available'; statusIcon = '<i class="fas fa-door-open" style="color:#00ff88"></i>'; statusText = 'AVAILABLE'; break;
+                    case 2: statusClass += ' room-occupied'; statusIcon = '<i class="fas fa-user" style="color:#ff9f43"></i>'; statusText = 'OCCUPIED'; break;
+                    case 3: statusClass += ' room-cleaning'; statusIcon = '<i class="fas fa-broom" style="color:#ff6b6b"></i>'; statusText = 'CLEANING';
+                        if (room.cleaningEndTime) {
+                            const endTime = new Date(room.cleaningEndTime);
+                            const diffMinutes = Math.ceil((endTime - new Date()) / 60000);
+                            if (diffMinutes > 0) timerHtml = `<div class="cleaning-timer"><i class="fas fa-clock"></i> ${diffMinutes} min left</div>`;
+                        }
+                        break;
+                    case 0: statusClass += ' room-offline'; statusIcon = '<i class="fas fa-power-off" style="color:#6c757d"></i>'; statusText = 'OFFLINE'; break;
+                }
+                if (hasOrder) statusIcon = '<i class="fas fa-bell" style="color:#3b82f6; font-size:48px"></i>';
+
+                return `<div class="room-card ${statusClass}">
+                    <div class="room-number">${room.roomNumber || room.room_number}</div>
+                    <div class="room-status-icon">${statusIcon}</div>
+                    <div style="font-size: 14px; font-weight: 600; color: #feca57; margin-bottom: 5px;">$${room.price}</div>
+                    <div class="room-status-text" style="color: ${room.status === 2 ? '#ff9f43' : room.status === 3 ? '#ff6b6b' : room.status === 0 ? '#6c757d' : '#00ff88'}">${statusText}</div>
+                    ${timerHtml}
+                </div>`;
+            }).join('');
+        }
+
+        function updateStats() {
+            const available = rooms.filter(r => r.status === 1).length;
+            const occupied = rooms.filter(r => r.status === 2).length;
+            const cleaning = rooms.filter(r => r.status === 3).length;
+            document.getElementById('availableCount').innerText = available;
+            document.getElementById('occupiedCount').innerText = occupied;
+            document.getElementById('cleaningCount').innerText = cleaning;
+            document.getElementById('ordersCount').innerText = activeOrders.length;
+            document.getElementById('orderBadge').innerText = activeOrders.length;
+        }
+
+        function renderOrders() {
+            const ordersDiv = document.getElementById('ordersList');
+            if (activeOrders.length === 0) {
+                ordersDiv.innerHTML = '<div style="color:#8892b0;text-align:center;padding:32px;"><i class="fas fa-check-circle" style="font-size:48px;color:#00ff88"></i><br><br>No active orders</div>';
+                return;
+            }
+            ordersDiv.innerHTML = activeOrders.map(order => `
+                <div class="order-item" id="order-${order._id || order.id}">
+                    <div class="order-photo-wrapper">
+                        ${order.photoUrl || order.photo_url ? `<img src="${order.photoUrl || order.photo_url}" alt="${order.itemName || order.item_name}" class="order-image">` : '<i class="fas fa-box" style="font-size:40px;color:#3b82f6"></i>'}
+                    </div>
+                    <div class="order-details">
+                        <div class="order-room">ROOM ${order.roomNumber || order.room_number}</div>
+                        <div class="order-item-name">${order.itemName || order.item_name}</div>
+                        <div style="color: #8892b0; font-size: 12px;">${new Date(order.createdAt || order.timestamp).toLocaleTimeString()}</div>
+                    </div>
+                    <button class="btn-delivered" onclick="markDelivered('${order._id || order.id}')"><i class="fas fa-check"></i> DELIVERED</button>
+                </div>
+            `).join('');
+        }
+
+        async function markDelivered(orderId) {
+            try {
+                await fetch(`${API_BASE}/api/order-delivered`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ order_id: orderId })
+                });
+            } catch (e) {
+                console.error('Error marking delivered:', e);
+            }
+        }
+
+        // Socket.IO events
+        socket.on('connect', () => console.log('Connected to StayFlow server'));
+        socket.on('room-update', (data) => {
+            const room = rooms.find(r => (r._id || r.id) === data.room_id);
+            if (room) {
+                room.status = data.status;
+                if (data.is_online !== undefined) room.isOnline = data.is_online;
+                if (data.timer) room.cleaningEndTime = new Date(Date.now() + data.timer * 60000);
+                renderRoomGrid();
+                updateStats();
+            } else {
+                fetchRooms();
+            }
+        });
+        socket.on('new-order', (order) => { activeOrders.push(order); renderOrders(); renderRoomGrid(); updateStats(); });
+        socket.on('order-update', (data) => {
+            if (data.status === 'delivered' || data.status === 'cancelled') {
+                activeOrders = activeOrders.filter(o => (o._id || o.id) !== data.order_id);
+                renderOrders(); renderRoomGrid(); updateStats();
+            }
+        });
+        socket.on('room-added', () => fetchRooms());
+        socket.on('room-deleted', () => fetchRooms());
+        socket.on('emergency-alert', (data) => {
+            alert(`EMERGENCY CALL: ROOM ${data.room_number}`);
+        });
+
+        // Initialize
+        fetchRooms();
+        fetchOrders();
+        setInterval(() => { renderRoomGrid(); }, 5000);
+    </script>
+</body>
+</html>
